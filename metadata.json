@@ -1,0 +1,6 @@
+{
+  "name": "LOOPA Dual Screen",
+  "description": "Professional dual-screen workstation application connecting multiple iPads in real-time with transferable panels and universal streaming.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
