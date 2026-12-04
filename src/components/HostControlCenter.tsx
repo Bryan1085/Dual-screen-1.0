@@ -4,261 +4,270 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { LoopaPanel, PanelScreenLocation, SessionConfig, DeviceInfo } from '../types/loopa';
+import { ConnectionStatus, LoopaPanel, LoopaPanelId, PanelScreenLocation, SessionConfig } from '../types/loopa';
 import { panelManager } from '../modules/panel-manager/panelManager';
-import { connectionManager } from '../modules/connection/connectionManager';
-import { 
-  Box, 
-  Network, 
-  Palette, 
-  Wand2, 
-  Scissors, 
-  ListTree, 
-  Sliders, 
-  Image as ImageIcon, 
-  ArrowLeftRight, 
-  Tablet, 
-  Monitor, 
-  Wifi, 
-  Activity, 
-  Maximize2, 
-  Settings, 
-  Layers,
-  ChevronRight,
-  RefreshCw,
-  Zap,
-  Play,
-  CheckCircle2
-} from 'lucide-react';
+import { ArrowLeftRight, Tablet, Monitor, Wifi, Activity, Layers, RotateCcw, Zap, Inbox } from 'lucide-react';
+import { PanelIcon, STATUS_META } from '../lib/ui';
 
 interface HostControlCenterProps {
   sessionConfig: SessionConfig;
-  connectedDevices: DeviceInfo[];
+  connectionStatus: ConnectionStatus;
+  onOpenPairing: () => void;
 }
 
-export const HostControlCenter: React.FC<HostControlCenterProps> = ({
-  sessionConfig,
-  connectedDevices
-}) => {
-  const [panels, setPanels] = useState<LoopaPanel[]>(panelManager.getPanels());
-  const [activeTab, setActiveTab] = useState<'panels' | 'viewport' | 'nodes' | 'materials'>('panels');
-  const [selectedDevice, setSelectedDevice] = useState<string>(connectedDevices[0]?.id || 'dev-ipad-air-1');
+type InsightTab = 'panels' | 'viewport' | 'nodes';
 
-  useEffect(() => {
-    const unsubscribe = panelManager.subscribe((updated) => {
-      setPanels(updated);
-    });
-    return unsubscribe;
-  }, []);
+const SCREEN_META = {
+  host: {
+    title: 'Pantalla Principal',
+    device: 'iPad A16 Host',
+    icon: Tablet,
+    accent: 'text-emerald-400',
+    hoverBorder: 'hover:border-emerald-500/40',
+    moveBtn: 'hover:bg-blue-500 hover:text-zinc-950',
+    moveLabel: 'Enviar a pantalla secundaria',
+    empty: 'Todos los paneles están en la pantalla secundaria.'
+  },
+  display: {
+    title: 'Pantalla Secundaria',
+    device: 'iPad Air Display',
+    icon: Monitor,
+    accent: 'text-blue-400',
+    hoverBorder: 'hover:border-blue-500/40',
+    moveBtn: 'hover:bg-emerald-500 hover:text-zinc-950',
+    moveLabel: 'Devolver a pantalla Host',
+    empty: 'Envía paneles desde el Host para usarlos en el segundo iPad.'
+  }
+} as const;
 
-  const getPanelIcon = (iconName: string) => {
-    switch (iconName) {
-      case 'Box': return <Box className="w-4 h-4 text-emerald-400" />;
-      case 'Network': return <Network className="w-4 h-4 text-blue-400" />;
-      case 'Palette': return <Palette className="w-4 h-4 text-purple-400" />;
-      case 'Wand2': return <Wand2 className="w-4 h-4 text-amber-400" />;
-      case 'Scissors': return <Scissors className="w-4 h-4 text-rose-400" />;
-      case 'ListTree': return <ListTree className="w-4 h-4 text-emerald-400" />;
-      case 'Sliders': return <Sliders className="w-4 h-4 text-cyan-400" />;
-      default: return <ImageIcon className="w-4 h-4 text-zinc-400" />;
-    }
-  };
-
-  const handleTransfer = (panelId: any, currentLocation: PanelScreenLocation) => {
-    const newLocation: PanelScreenLocation = currentLocation === 'host' ? 'display' : 'host';
-    panelManager.movePanel(panelId, newLocation);
-    connectionManager.sendMessage('panel-move', { panelId, newLocation });
-  };
-
-  const hostPanels = panels.filter(p => p.location === 'host');
-  const displayPanels = panels.filter(p => p.location === 'display');
+const ScreenColumn: React.FC<{
+  location: 'host' | 'display';
+  panels: LoopaPanel[];
+  onTransfer: (panel: LoopaPanel) => void;
+}> = ({ location, panels, onTransfer }) => {
+  const meta = SCREEN_META[location];
+  const Icon = meta.icon;
 
   return (
-    <div className="max-w-7xl mx-auto p-4 md:p-8 space-y-6">
-      {/* Top Bar Status */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-zinc-900 border border-zinc-800 rounded-2xl p-4 gap-4">
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold">
-            <Tablet className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <h1 className="text-base font-bold text-white">Estación Host (iPad A16)</h1>
-              <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 font-semibold">
-                Sesión Activa
+    <section aria-labelledby={`screen-${location}`} className="rounded-2xl bg-zinc-900 border border-zinc-800 p-5 flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3 pb-3 border-b border-zinc-800">
+        <div className="flex items-center gap-2 min-w-0">
+          <Icon className={`w-5 h-5 shrink-0 ${meta.accent}`} aria-hidden="true" />
+          <h2 id={`screen-${location}`} className="font-bold text-sm text-white truncate">
+            {meta.title} <span className="text-zinc-500 font-medium">· {meta.device}</span>
+          </h2>
+        </div>
+        <span className={`text-xs font-medium shrink-0 ${meta.accent}`}>
+          {panels.length} {panels.length === 1 ? 'panel' : 'paneles'}
+        </span>
+      </div>
+
+      <ul className="flex flex-col gap-2.5 min-h-64">
+        {panels.length === 0 && (
+          <li className="flex-1 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-800 p-6 text-center">
+            <Inbox className="w-6 h-6 text-zinc-600" aria-hidden="true" />
+            <p className="text-xs text-zinc-400 max-w-56 text-pretty">{meta.empty}</p>
+          </li>
+        )}
+        {panels.map((panel) => (
+          <li
+            key={panel.id}
+            className={`flex items-center justify-between gap-3 p-3 rounded-xl bg-zinc-950 border border-zinc-800 transition ${meta.hoverBorder}`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 shrink-0 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center">
+                <PanelIcon name={panel.icon} />
               </span>
-            </div>
-            <p className="text-xs text-zinc-400">Código de Emparejamiento: <span className="text-emerald-400 font-mono font-bold">{sessionConfig.pairingCode}</span></p>
-          </div>
-        </div>
-
-        {/* Live Metrics */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center space-x-2 bg-zinc-950 px-3 py-1.5 rounded-xl border border-zinc-800 text-xs text-zinc-300">
-            <Wifi className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Wi-Fi Local (12ms)</span>
-          </div>
-          <div className="flex items-center space-x-2 bg-zinc-950 px-3 py-1.5 rounded-xl border border-zinc-800 text-xs text-zinc-300">
-            <Activity className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{sessionConfig.fps} FPS ({sessionConfig.quality.toUpperCase()})</span>
-          </div>
-          <div className="flex items-center space-x-2 bg-zinc-950 px-3 py-1.5 rounded-xl border border-zinc-800 text-xs text-zinc-300">
-            <Zap className="w-3.5 h-3.5 text-amber-400" />
-            <span>Sincronización &lt; 15ms</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Dual Screen Layout Simulator */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Host Screen Representation */}
-        <div className="rounded-2xl bg-zinc-900 border border-zinc-800 p-5 space-y-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
-            <div className="flex items-center space-x-2">
-              <Tablet className="w-5 h-5 text-emerald-400" />
-              <h2 className="font-bold text-sm text-white">Pantalla Principal (iPad A16 Host)</h2>
-            </div>
-            <span className="text-xs text-zinc-400">{hostPanels.length} Paneles Activos</span>
-          </div>
-
-          {/* Panels List on Host */}
-          <div className="space-y-3 min-h-[320px]">
-            {hostPanels.map((panel) => (
-              <div
-                key={panel.id}
-                className="flex items-center justify-between p-3.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-emerald-500/40 transition group"
-              >
-                <div className="flex items-center space-x-3">
-                  <div className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center">
-                    {getPanelIcon(panel.icon)}
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-bold text-white">{panel.title}</h3>
-                    <p className="text-[10px] text-zinc-400">{panel.appModule}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center space-x-2">
-                  <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                    Pantalla Host
-                  </span>
-                  <button
-                    onClick={() => handleTransfer(panel.id, panel.location)}
-                    className="p-1.5 rounded-lg bg-zinc-800 hover:bg-emerald-500 hover:text-zinc-950 text-zinc-300 transition"
-                    title="Enviar a Pantalla Secundaria"
-                  >
-                    <ArrowLeftRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-white truncate">{panel.title}</h3>
+                <p className="text-xs text-zinc-500">{panel.appModule}</p>
               </div>
-            ))}
-          </div>
-
-          <div className="pt-3 border-t border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
-            <span>Visor 3D y Esculpido Activos</span>
-            <span className="text-emerald-400 font-medium">Listo</span>
-          </div>
-        </div>
-
-        {/* Display Screen Representation */}
-        <div className="rounded-2xl bg-zinc-900 border border-zinc-800 p-5 space-y-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
-            <div className="flex items-center space-x-2">
-              <Monitor className="w-5 h-5 text-blue-400" />
-              <h2 className="font-bold text-sm text-white">Pantalla Secundaria (iPad Air Display)</h2>
             </div>
-            <span className="text-xs text-blue-400 font-medium">{displayPanels.length} Paneles Activos</span>
-          </div>
+            <button
+              type="button"
+              onClick={() => onTransfer(panel)}
+              className={`p-2.5 shrink-0 rounded-lg bg-zinc-800 text-zinc-300 transition ${meta.moveBtn}`}
+              aria-label={`${meta.moveLabel}: ${panel.title}`}
+              title={meta.moveLabel}
+            >
+              <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+};
 
-          {/* Panels List on Display */}
-          <div className="space-y-3 min-h-[320px]">
-            {displayPanels.map((panel) => (
-              <div
-                key={panel.id}
-                className="flex items-center justify-between p-3.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-blue-500/40 transition group"
-              >
-                <div className="flex items-center space-x-3">
-                  <div className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center">
-                    {getPanelIcon(panel.icon)}
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-bold text-white">{panel.title}</h3>
-                    <p className="text-[10px] text-zinc-400">{panel.appModule}</p>
-                  </div>
-                </div>
+const locationLabel = (location: PanelScreenLocation) =>
+  location === 'host' ? 'Pantalla Host' : location === 'display' ? 'Pantalla Display' : 'Minimizado';
 
-                <div className="flex items-center space-x-2">
-                  <span className="px-2 py-0.5 rounded text-[10px] bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                    Pantalla Display
-                  </span>
-                  <button
-                    onClick={() => handleTransfer(panel.id, panel.location)}
-                    className="p-1.5 rounded-lg bg-zinc-800 hover:bg-blue-500 hover:text-zinc-950 text-zinc-300 transition"
-                    title="Devolver a Pantalla Host"
-                  >
-                    <ArrowLeftRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+export const HostControlCenter: React.FC<HostControlCenterProps> = ({ sessionConfig, connectionStatus, onOpenPairing }) => {
+  const [panels, setPanels] = useState<LoopaPanel[]>(panelManager.getPanels());
+  const [activeTab, setActiveTab] = useState<InsightTab>('panels');
 
-          <div className="pt-3 border-t border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
-            <span>Editor de Nodos y Materiales Activos</span>
-            <span className="text-blue-400 font-medium">Sincronizado</span>
-          </div>
+  useEffect(() => panelManager.subscribe(setPanels), []);
+
+  const handleTransfer = (panel: LoopaPanel) => panelManager.togglePanel(panel.id);
+
+  const hostPanels = panels.filter((p) => p.location === 'host');
+  const displayPanels = panels.filter((p) => p.location === 'display');
+  const status = STATUS_META[connectionStatus];
+  const hostShare = panels.length ? Math.round((hostPanels.length / panels.length) * 100) : 0;
+
+  const focusPanel = (id: LoopaPanelId) => panels.find((p) => p.id === id);
+  const tabs: { id: InsightTab; label: string }[] = [
+    { id: 'panels', label: 'Distribución' },
+    { id: 'viewport', label: 'Visor 3D' },
+    { id: 'nodes', label: 'Editor de Nodos' }
+  ];
+
+  const renderFocus = (id: LoopaPanelId, stat: string, description: string) => {
+    const panel = focusPanel(id);
+    if (!panel) return null;
+    return (
+      <div className="flex flex-col items-center gap-4 text-center">
+        <span className="w-12 h-12 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center">
+          <PanelIcon name={panel.icon} className="w-6 h-6" />
+        </span>
+        <div className="flex flex-col gap-1">
+          <h4 className="text-sm font-bold text-white">{panel.title}</h4>
+          <p className="text-xs text-zinc-400 max-w-md leading-relaxed text-pretty">{description}</p>
         </div>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="px-3 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 font-mono">{stat}</span>
+          <span className="px-3 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-300">
+            Ubicación: <span className={panel.location === 'host' ? 'text-emerald-400' : 'text-blue-400'}>{locationLabel(panel.location)}</span>
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => handleTransfer(panel)}
+          className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-semibold text-white flex items-center gap-2 transition"
+        >
+          <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+          {panel.location === 'host' ? 'Mover a la pantalla secundaria' : 'Traer a la pantalla Host'}
+        </button>
       </div>
+    );
+  };
 
-      {/* Interactive 3D Viewport / Node Preview Simulation */}
-      <div className="rounded-2xl bg-zinc-900 border border-zinc-800 p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <Layers className="w-5 h-5 text-emerald-400" />
-            <h3 className="font-bold text-sm text-white">Integración LOOPA Suite Modeler y Nodos</h3>
-          </div>
-          <div className="flex space-x-2">
-            <button
-              onClick={() => setActiveTab('panels')}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition ${activeTab === 'panels' ? 'bg-emerald-500 text-zinc-950 font-bold' : 'bg-zinc-800 text-zinc-300'}`}
-            >
-              Todos los Paneles
-            </button>
-            <button
-              onClick={() => setActiveTab('viewport')}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition ${activeTab === 'viewport' ? 'bg-emerald-500 text-zinc-950 font-bold' : 'bg-zinc-800 text-zinc-300'}`}
-            >
-              Visor 3D
-            </button>
-            <button
-              onClick={() => setActiveTab('nodes')}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition ${activeTab === 'nodes' ? 'bg-emerald-500 text-zinc-950 font-bold' : 'bg-zinc-800 text-zinc-300'}`}
-            >
-              Editor de Nodos
-            </button>
-          </div>
-        </div>
-
-        <div className="bg-zinc-950 rounded-xl p-6 border border-zinc-800 min-h-[220px] flex flex-col items-center justify-center text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-lg">
-            <Box className="w-6 h-6 animate-pulse" />
-          </div>
-          <div className="space-y-1">
-            <h4 className="text-sm font-bold text-white">Núcleo LOOPA Modeler v3 Activo</h4>
-            <p className="text-xs text-zinc-400 max-w-md">
-              Los paneles están distribuidos entre el Host (iPad A16) y el Display (iPad Air). Los cambios realizados en materiales o gráficos de nodos se sincronizan al instante mediante canales de datos WebRTC.
+  return (
+    <div className="max-w-7xl mx-auto p-4 md:p-8 flex flex-col gap-6">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-zinc-900 border border-zinc-800 rounded-2xl p-4 gap-4">
+        <div className="flex items-center gap-3">
+          <span className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <Tablet className="w-5 h-5" aria-hidden="true" />
+          </span>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-base font-bold text-white">Estación Host (iPad A16)</h1>
+              <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${status.badge}`}>{status.label}</span>
+            </div>
+            <p className="text-xs text-zinc-400">
+              Código de emparejamiento: <span className="text-emerald-400 font-mono font-bold">{sessionConfig.pairingCode}</span>
             </p>
           </div>
-          <div className="flex space-x-3 pt-2">
-            <span className="px-3 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-emerald-400 font-mono">
-              Polígonos: 48,290
-            </span>
-            <span className="px-3 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-blue-400 font-mono">
-              Nodos Shader: 14 Conectados
-            </span>
-          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex items-center gap-2 bg-zinc-950 px-3 py-1.5 rounded-xl border border-zinc-800 text-xs text-zinc-300">
+            <Wifi className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+            Wi-Fi local (12ms)
+          </span>
+          <span className="flex items-center gap-2 bg-zinc-950 px-3 py-1.5 rounded-xl border border-zinc-800 text-xs text-zinc-300">
+            <Activity className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+            {sessionConfig.fps} FPS · {sessionConfig.quality.toUpperCase()}
+          </span>
+          <span className="flex items-center gap-2 bg-zinc-950 px-3 py-1.5 rounded-xl border border-zinc-800 text-xs text-zinc-300">
+            <Zap className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+            {'Sincronización < 15ms'}
+          </span>
+          {connectionStatus !== 'connected' && (
+            <button
+              type="button"
+              onClick={onOpenPairing}
+              className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold transition"
+            >
+              Vincular iPad
+            </button>
+          )}
         </div>
       </div>
+
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-zinc-400 text-pretty">
+          Pulsa <ArrowLeftRight className="inline w-3.5 h-3.5 -mt-0.5" aria-label="transferir" /> para mover un panel entre pantallas. La distribución se guarda y se sincroniza con las demás pestañas o dispositivos.
+        </p>
+        <button
+          type="button"
+          onClick={() => panelManager.resetLayout()}
+          className="shrink-0 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-300 flex items-center gap-1.5 transition"
+        >
+          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+          Restablecer
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <ScreenColumn location="host" panels={hostPanels} onTransfer={handleTransfer} />
+        <ScreenColumn location="display" panels={displayPanels} onTransfer={handleTransfer} />
+      </div>
+
+      <section aria-labelledby="suite-title" className="rounded-2xl bg-zinc-900 border border-zinc-800 p-5 md:p-6 flex flex-col gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Layers className="w-5 h-5 text-emerald-400" aria-hidden="true" />
+            <h3 id="suite-title" className="font-bold text-sm text-white">Integración LOOPA Suite</h3>
+          </div>
+          <div role="tablist" aria-label="Vista de integración" className="flex gap-1 bg-zinc-950 p-1 rounded-xl border border-zinc-800 self-start">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                aria-controls="suite-panel"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                  activeTab === tab.id ? 'bg-emerald-500 text-zinc-950 font-bold' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div id="suite-panel" role="tabpanel" className="bg-zinc-950 rounded-xl p-6 border border-zinc-800 min-h-56 flex flex-col justify-center">
+          {activeTab === 'panels' && (
+            <div className="flex flex-col gap-4">
+              <div className="flex justify-between text-xs">
+                <span className="text-emerald-400 font-semibold">Host · {hostPanels.length}</span>
+                <span className="text-blue-400 font-semibold">Display · {displayPanels.length}</span>
+              </div>
+              <div
+                className="h-3 rounded-full bg-blue-500/30 overflow-hidden"
+                role="img"
+                aria-label={`${hostShare}% de los paneles en el Host`}
+              >
+                <div className="h-full bg-emerald-500 transition-all duration-500" style={{ width: `${hostShare}%` }} />
+              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed text-pretty">
+                {displayPanels.length === 0
+                  ? 'El segundo iPad no tiene paneles asignados. Envía el Editor de Nodos o Materiales para liberar espacio en el Visor 3D.'
+                  : hostPanels.length === 0
+                    ? 'Todos los paneles están en el segundo iPad. Considera traer el Visor 3D de vuelta al Host.'
+                    : 'Los cambios en materiales o gráficos de nodos se sincronizan al instante entre ambas pantallas.'}
+              </p>
+            </div>
+          )}
+          {activeTab === 'viewport' &&
+            renderFocus('viewport-3d', 'Polígonos: 48.290', 'Renderizado en tiempo real del modelo activo. Mantenerlo en el Host deja la pantalla secundaria libre para herramientas.')}
+          {activeTab === 'nodes' &&
+            renderFocus('node-editor', 'Nodos shader: 14 conectados', 'Edita gráficos de materiales con toque directo. Funciona mejor en la pantalla secundaria junto a la Biblioteca de Materiales.')}
+        </div>
+      </section>
     </div>
   );
 };
