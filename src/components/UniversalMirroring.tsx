@@ -19,6 +19,12 @@ import {
   Lock
 } from 'lucide-react';
 
+const STREAM_PRESETS = [
+  { id: '1080p', label: '1080p 60FPS', resolution: '1920 x 1080 (Retina)', bitrateMbps: 15.5, frameRate: 60 },
+  { id: '720p', label: '720p 60FPS', resolution: '1280 x 720 (HD)', bitrateMbps: 8, frameRate: 60 },
+  { id: 'retina', label: 'Retina Máx', resolution: '2360 x 1640 (Nativa)', bitrateMbps: 28, frameRate: 60 }
+];
+
 export const UniversalMirroring: React.FC = () => {
   const [streamState, setStreamState] = useState<UniversalStreamState>(universalManager.getState());
   const [selectedApp, setSelectedApp] = useState('LOOPA Sculpt Suite');
@@ -82,8 +88,9 @@ export const UniversalMirroring: React.FC = () => {
 
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs text-zinc-400 font-medium">Seleccionar Aplicación de Origen</label>
+              <label htmlFor="source-app" className="text-xs text-zinc-400 font-medium">Seleccionar Aplicación de Origen</label>
               <select
+                id="source-app"
                 value={selectedApp}
                 onChange={(e) => setSelectedApp(e.target.value)}
                 disabled={streamState.isStreaming}
@@ -96,20 +103,35 @@ export const UniversalMirroring: React.FC = () => {
               </select>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs text-zinc-400 font-medium">Calidad de Transmisión</label>
+            <fieldset className="flex flex-col gap-1.5">
+              <legend className="text-xs text-zinc-400 font-medium mb-1.5">Calidad de Transmisión</legend>
               <div className="grid grid-cols-3 gap-2">
-                <button className="py-2 rounded-xl bg-zinc-950 border border-purple-500/50 text-purple-400 text-xs font-bold">
-                  1080p 60FPS
-                </button>
-                <button className="py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-400 text-xs font-semibold hover:border-zinc-700">
-                  720p 60FPS
-                </button>
-                <button className="py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-400 text-xs font-semibold hover:border-zinc-700">
-                  Retina Máx
-                </button>
+                {STREAM_PRESETS.map((preset) => {
+                  const active = streamState.resolution === preset.resolution;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        universalManager.updateSettings({
+                          resolution: preset.resolution,
+                          bitrateMbps: preset.bitrateMbps,
+                          frameRate: preset.frameRate
+                        })
+                      }
+                      className={`py-2.5 rounded-xl bg-zinc-950 border text-xs transition ${
+                        active
+                          ? 'border-purple-500/60 text-purple-300 font-bold'
+                          : 'border-zinc-800 text-zinc-400 font-semibold hover:border-zinc-600'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
               </div>
-            </div>
+            </fieldset>
 
             <div className="pt-4 border-t border-zinc-800 space-y-3">
               {!streamState.isStreaming ? (
@@ -157,10 +179,12 @@ export const UniversalMirroring: React.FC = () => {
                   <h3 className="text-base font-bold text-white">Transmitiendo: {streamState.sourceApp}</h3>
                   <p className="text-xs text-zinc-400">Emisión ReplayKit activa hacia el receptor iPad secundario</p>
                 </div>
-                <div className="flex justify-center space-x-4 text-xs font-mono text-zinc-400 pt-2">
-                  <span>FPS: 60</span>
-                  <span>•</span>
-                  <span>Tasa de bits: 15.5 Mbps</span>
+                <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs font-mono text-zinc-400 pt-2">
+                  <span>FPS: {streamState.frameRate}</span>
+                  <span aria-hidden="true">•</span>
+                  <span>{streamState.resolution}</span>
+                  <span aria-hidden="true">•</span>
+                  <span>Tasa de bits: {streamState.bitrateMbps} Mbps</span>
                   <span>•</span>
                   <span>Latencia: 14ms</span>
                 </div>

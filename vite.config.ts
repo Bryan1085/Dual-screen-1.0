@@ -32,6 +32,11 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+      dedupe: ['react', 'react-dom'],
+    },
+    // Pre-bundle qrcode.react with React so it never gets its own React copy (null hooks crash).
+    optimizeDeps: {
+      include: ['react', 'react-dom', 'react-dom/client', 'qrcode.react', 'lucide-react'],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
