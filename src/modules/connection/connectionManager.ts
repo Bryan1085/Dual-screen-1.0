@@ -5,11 +5,22 @@
 
 import { ConnectionStatus, DeviceInfo, SessionConfig, SyncMessage } from '../../types/loopa';
 
+const SYNC_STORAGE_KEY = 'loopa_sync_msg';
+const CHANNEL_NAME = 'loopa-dual-screen-channel';
+
+const normalizeCode = (code: string) => code.trim().toUpperCase();
+
 class ConnectionManager {
+  /** Unique per tab/device so we can tell our own messages apart from remote ones. */
+  public readonly clientId = `client-${Math.random().toString(36).slice(2, 10)}`;
+
   private channel: BroadcastChannel | null = null;
   private status: ConnectionStatus = 'disconnected';
   private listeners: ((status: ConnectionStatus) => void)[] = [];
   private messageListeners: ((msg: SyncMessage) => void)[] = [];
+  private seenMessageIds = new Set<string>();
+  private handshakeTimer: ReturnType<typeof setTimeout> | null = null;
+
   private connectedDevices: DeviceInfo[] = [
     {
       id: 'dev-ipad-air-1',
@@ -48,39 +59,53 @@ class ConnectionManager {
 
   constructor() {
     try {
-      this.channel = new BroadcastChannel('loopa-dual-screen-channel');
-      this.channel.onmessage = (event) => {
-        const data = event.data;
-        if (data && data.type) {
-          this.messageListeners.forEach(listener => listener(data));
-        }
-      };
+      this.channel = new BroadcastChannel(CHANNEL_NAME);
+      this.channel.onmessage = (event) => this.receive(event.data);
     } catch (e) {
       console.warn('BroadcastChannel not supported or disabled', e);
     }
 
-    // Also support localStorage sync for cross-window / cross-device hosted sync
+    // Fallback for browsers without BroadcastChannel (older iPadOS Safari).
     window.addEventListener('storage', (event) => {
-      if (event.key === 'loopa_sync_msg' && event.newValue) {
-        try {
-          const msg: SyncMessage = JSON.parse(event.newValue);
-          this.messageListeners.forEach(listener => listener(msg));
-        } catch (err) {
-          console.error('Error parsing sync message from storage', err);
-        }
+      if (event.key !== SYNC_STORAGE_KEY || !event.newValue) return;
+      try {
+        this.receive(JSON.parse(event.newValue));
+      } catch (err) {
+        console.error('Error parsing sync message from storage', err);
       }
     });
 
-    // Check URL query for auto-pairing / auto-connecting (e.g. ?pair=7492-LP)
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const pairCode = params.get('pair');
-      if (pairCode) {
-        this.simulateHandshake(pairCode);
-      }
-    } catch (e) {
-      // ignore
+    const pairCode = new URLSearchParams(window.location.search).get('pair');
+    if (pairCode) {
+      this.simulateHandshake(pairCode);
     }
+  }
+
+  /** Messages arrive through both BroadcastChannel and storage events; dedupe by id. */
+  private receive(data: unknown) {
+    const msg = data as SyncMessage;
+    if (!msg || !msg.type || !msg.id) return;
+    if (msg.senderId === this.clientId || this.seenMessageIds.has(msg.id)) return;
+    this.seenMessageIds.add(msg.id);
+    if (this.seenMessageIds.size > 500) {
+      this.seenMessageIds = new Set([...this.seenMessageIds].slice(-200));
+    }
+
+    if (msg.type === 'state-update') {
+      const action = msg.payload?.action;
+      if (action === 'config-updated' && msg.payload.config) {
+        this.currentSession = { ...this.currentSession, ...msg.payload.config };
+      }
+      if (action === 'handshake-success') {
+        this.setStatus('connected');
+      }
+    }
+
+    this.messageListeners.forEach((listener) => listener(msg));
+  }
+
+  public isOwnMessage(msg: SyncMessage) {
+    return msg.senderId === this.clientId;
   }
 
   public getStatus(): ConnectionStatus {
@@ -88,46 +113,44 @@ class ConnectionManager {
   }
 
   public setStatus(newStatus: ConnectionStatus) {
+    if (this.status === newStatus) return;
     this.status = newStatus;
-    this.listeners.forEach(l => l(newStatus));
+    this.listeners.forEach((l) => l(newStatus));
   }
 
   public subscribeStatus(listener: (status: ConnectionStatus) => void) {
     this.listeners.push(listener);
     return () => {
-      this.listeners = this.listeners.filter(l => l !== listener);
+      this.listeners = this.listeners.filter((l) => l !== listener);
     };
   }
 
   public subscribeMessages(listener: (msg: SyncMessage) => void) {
     this.messageListeners.push(listener);
     return () => {
-      this.messageListeners = this.messageListeners.filter(l => l !== listener);
+      this.messageListeners = this.messageListeners.filter((l) => l !== listener);
     };
   }
 
   public sendMessage(type: SyncMessage['type'], payload: any) {
     const msg: SyncMessage = {
-      id: Math.random().toString(36).substring(2, 9),
+      id: `${this.clientId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       timestamp: Date.now(),
-      senderId: this.currentSession.sessionId,
+      senderId: this.clientId,
       type,
       payload,
       version: this.stateVersion++
     };
 
-    if (this.channel) {
-      this.channel.postMessage(msg);
-    }
+    this.channel?.postMessage(msg);
 
-    // Persist in localStorage to broadcast across tabs / windows
     try {
-      localStorage.setItem('loopa_sync_msg', JSON.stringify(msg));
-    } catch (e) {
-      // ignore
+      localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(msg));
+    } catch {
+      // Storage can be unavailable in private mode; BroadcastChannel still works.
     }
 
-    this.messageListeners.forEach(l => l(msg));
+    this.messageListeners.forEach((l) => l(msg));
   }
 
   public getConnectedDevices(): DeviceInfo[] {
@@ -135,24 +158,23 @@ class ConnectionManager {
   }
 
   public pairDevice(deviceId: string): boolean {
-    const dev = this.connectedDevices.find(d => d.id === deviceId);
-    if (dev) {
-      dev.isPaired = true;
-      dev.connectedAt = 'Ahora mismo';
-      this.setStatus('connected');
-      this.sendMessage('state-update', { action: 'device-paired', deviceId });
-      return true;
-    }
-    return false;
+    const dev = this.connectedDevices.find((d) => d.id === deviceId);
+    if (!dev) return false;
+    dev.isPaired = true;
+    dev.connectedAt = 'Ahora mismo';
+    this.setStatus('connected');
+    this.sendMessage('state-update', { action: 'device-paired', deviceId });
+    return true;
   }
 
   public disconnectDevice(deviceId: string) {
-    const dev = this.connectedDevices.find(d => d.id === deviceId);
-    if (dev) {
-      dev.isPaired = false;
+    const dev = this.connectedDevices.find((d) => d.id === deviceId);
+    if (!dev) return;
+    dev.isPaired = false;
+    if (!this.connectedDevices.some((d) => d.isPaired)) {
       this.setStatus('disconnected');
-      this.sendMessage('state-update', { action: 'device-disconnected', deviceId });
     }
+    this.sendMessage('state-update', { action: 'device-disconnected', deviceId });
   }
 
   public getSessionConfig(): SessionConfig {
@@ -164,16 +186,29 @@ class ConnectionManager {
     this.sendMessage('state-update', { action: 'config-updated', config: this.currentSession });
   }
 
+  public isValidPairingCode(code: string) {
+    return normalizeCode(code) === normalizeCode(this.currentSession.pairingCode);
+  }
+
+  /** Direct link a second iPad can open (or scan as QR) to join in Display mode. */
+  public getPairingLink() {
+    return `${window.location.origin}${window.location.pathname}?pair=${encodeURIComponent(
+      this.currentSession.pairingCode
+    )}#display`;
+  }
+
   public simulateHandshake(pairingCode: string): boolean {
-    if (pairingCode === this.currentSession.pairingCode || pairingCode.length >= 4) {
-      this.setStatus('connecting');
-      setTimeout(() => {
-        this.setStatus('connected');
-        this.sendMessage('state-update', { action: 'handshake-success', session: this.currentSession });
-      }, 800);
-      return true;
+    if (!this.isValidPairingCode(pairingCode)) {
+      this.setStatus('failed');
+      return false;
     }
-    return false;
+    this.setStatus('connecting');
+    if (this.handshakeTimer) clearTimeout(this.handshakeTimer);
+    this.handshakeTimer = setTimeout(() => {
+      this.setStatus('connected');
+      this.sendMessage('state-update', { action: 'handshake-success', session: this.currentSession });
+    }, 800);
+    return true;
   }
 }
 
