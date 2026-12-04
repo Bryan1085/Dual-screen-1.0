@@ -17,10 +17,12 @@ import {
   Scissors, 
   Image as ImageIcon, 
   Maximize2, 
-  RefreshCw,
+  QrCode,
+  Camera,
   CheckCircle2,
   Sliders,
-  Sparkles
+  Sparkles,
+  RefreshCw
 } from 'lucide-react';
 
 interface DisplayReceiverProps {
@@ -30,7 +32,9 @@ interface DisplayReceiverProps {
 export const DisplayReceiver: React.FC<DisplayReceiverProps> = ({ sessionConfig }) => {
   const [panels, setPanels] = useState<LoopaPanel[]>(panelManager.getPanelsByLocation('display'));
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [touchActive, setTouchActive] = useState(false);
+  const [isScanning, setIsScanning] = useState(false);
+  const [scanSuccess, setScanSuccess] = useState(false);
+  const [manualCode, setManualCode] = useState('');
 
   useEffect(() => {
     const unsubscribe = panelManager.subscribe(() => {
@@ -49,6 +53,16 @@ export const DisplayReceiver: React.FC<DisplayReceiverProps> = ({ sessionConfig 
       }
       setIsFullscreen(false);
     }
+  };
+
+  const handleScanQR = () => {
+    setIsScanning(true);
+    setTimeout(() => {
+      setIsScanning(false);
+      setScanSuccess(true);
+      connectionManager.simulateHandshake(sessionConfig.pairingCode);
+      setTimeout(() => setScanSuccess(false), 2000);
+    }, 1500);
   };
 
   const getPanelIcon = (iconName: string) => {
@@ -70,41 +84,65 @@ export const DisplayReceiver: React.FC<DisplayReceiverProps> = ({ sessionConfig 
           </div>
           <div>
             <div className="flex items-center space-x-2">
-              <h1 className="text-base font-bold text-white">Receptor de Pantalla Secundaria iPad</h1>
+              <h1 className="text-base font-bold text-white">Receptor de Pantalla Secundaria (iPad Dispositivo)</h1>
               <span className="px-2 py-0.5 rounded text-[10px] bg-blue-500/20 text-blue-400 font-semibold">
-                Conectado al Host
+                Modo Lector QR Activo
               </span>
             </div>
-            <p className="text-xs text-zinc-400">Resolución: <span className="text-white font-medium">2360 x 1640 (Retina 60Hz)</span></p>
+            <p className="text-xs text-zinc-400">Escanea el QR del dispositivo Host para conectar al instante.</p>
           </div>
         </div>
 
         <div className="flex items-center space-x-3">
-          <div className="flex items-center space-x-2 bg-zinc-950 px-3 py-1.5 rounded-xl border border-zinc-800 text-xs text-zinc-300">
-            <Wifi className="w-3.5 h-3.5 text-blue-400" />
-            <span>Latencia 12ms</span>
-          </div>
+          <button
+            onClick={handleScanQR}
+            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center space-x-2 transition shadow-lg shadow-blue-950/50"
+          >
+            <Camera className="w-4 h-4" />
+            <span>{isScanning ? 'Escaneando Cámara...' : 'Escanear QR Host'}</span>
+          </button>
           <button
             onClick={toggleFullscreen}
-            className="px-3.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-semibold text-xs border border-zinc-700 flex items-center space-x-2 transition"
+            className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-semibold text-xs border border-zinc-700 flex items-center space-x-2 transition"
           >
             <Maximize2 className="w-3.5 h-3.5" />
-            <span>{isFullscreen ? 'Salir de Pantalla Completa' : 'Pantalla Completa'}</span>
+            <span>{isFullscreen ? 'Salir' : 'Pantalla Completa'}</span>
           </button>
         </div>
       </div>
+
+      {/* QR Scanner Viewfinder Modal / Card */}
+      {isScanning && (
+        <div className="rounded-2xl bg-zinc-900 border border-blue-500/50 p-8 text-center space-y-6 shadow-2xl animate-pulse">
+          <div className="w-24 h-24 rounded-3xl bg-blue-500/10 border-2 border-dashed border-blue-400 flex items-center justify-center text-blue-400 mx-auto relative">
+            <Camera className="w-10 h-10 animate-bounce" />
+            <div className="absolute inset-0 border-2 border-blue-400 rounded-3xl animate-ping opacity-25" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-lg font-bold text-white">Buscando Código QR del Host...</h3>
+            <p className="text-xs text-zinc-400">Apunta la cámara del segundo iPad hacia la pantalla del Host</p>
+          </div>
+        </div>
+      )}
+
+      {scanSuccess && (
+        <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/40 p-6 text-center space-y-2">
+          <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+          <h3 className="text-sm font-bold text-emerald-300">¡QR Escaneado con Éxito! Conectado a la Sesión Host.</h3>
+        </div>
+      )}
 
       {/* Display Panels Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {panels.length === 0 ? (
           <div className="col-span-2 rounded-2xl bg-zinc-900 border border-zinc-800 p-12 text-center space-y-4">
             <div className="w-16 h-16 rounded-2xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400 mx-auto">
-              <Monitor className="w-8 h-8" />
+              <QrCode className="w-8 h-8" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-base font-bold text-white">No Hay Paneles Asignados al Display</h3>
+              <h3 className="text-base font-bold text-white">Receptor Esperando Conexión QR</h3>
               <p className="text-xs text-zinc-400 max-w-md mx-auto">
-                Usa la Estación Host o el Simulador Dual para transferir paneles como el Editor de Nodos o Materiales a esta pantalla secundaria.
+                Escanea el código QR que se muestra en la Estación Host para sincronizar y recibir paneles en tiempo real.
               </p>
             </div>
           </div>

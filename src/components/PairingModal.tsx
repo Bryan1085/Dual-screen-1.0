@@ -75,6 +75,17 @@ export const PairingModal: React.FC<PairingModalProps> = ({ isOpen, onClose, ses
           <span className="text-xs font-mono text-emerald-400 font-bold">
             Código: {sessionConfig.pairingCode}
           </span>
+          <button
+            type="button"
+            onClick={() => {
+              const link = `${window.location.origin}${window.location.pathname}?pair=${sessionConfig.pairingCode}`;
+              navigator.clipboard.writeText(link);
+              alert('¡Enlace de sincronización copiado al portapapeles! Ábrelo en tu segundo iPad para conectar al instante.');
+            }}
+            className="text-[11px] text-emerald-400 hover:underline font-medium pt-1"
+          >
+            🔗 Copiar Enlace Directo para el 2º iPad
+          </button>
         </div>
 
         {/* Manual Pairing Form */}

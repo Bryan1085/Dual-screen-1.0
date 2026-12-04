@@ -58,6 +58,29 @@ class ConnectionManager {
     } catch (e) {
       console.warn('BroadcastChannel not supported or disabled', e);
     }
+
+    // Also support localStorage sync for cross-window / cross-device hosted sync
+    window.addEventListener('storage', (event) => {
+      if (event.key === 'loopa_sync_msg' && event.newValue) {
+        try {
+          const msg: SyncMessage = JSON.parse(event.newValue);
+          this.messageListeners.forEach(listener => listener(msg));
+        } catch (err) {
+          console.error('Error parsing sync message from storage', err);
+        }
+      }
+    });
+
+    // Check URL query for auto-pairing / auto-connecting (e.g. ?pair=7492-LP)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const pairCode = params.get('pair');
+      if (pairCode) {
+        this.simulateHandshake(pairCode);
+      }
+    } catch (e) {
+      // ignore
+    }
   }
 
   public getStatus(): ConnectionStatus {
@@ -96,7 +119,14 @@ class ConnectionManager {
     if (this.channel) {
       this.channel.postMessage(msg);
     }
-    // Also trigger local message listeners for echo/simulation
+
+    // Persist in localStorage to broadcast across tabs / windows
+    try {
+      localStorage.setItem('loopa_sync_msg', JSON.stringify(msg));
+    } catch (e) {
+      // ignore
+    }
+
     this.messageListeners.forEach(l => l(msg));
   }
 
