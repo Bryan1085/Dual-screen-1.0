@@ -50,9 +50,9 @@ class ConnectionManager {
     try {
       this.channel = new BroadcastChannel('loopa-dual-screen-channel');
       this.channel.onmessage = (event) => {
-        const data = event.data;
+        const data = event.data as SyncMessage;
         if (data && data.type) {
-          this.messageListeners.forEach(listener => listener(data));
+          this.handleIncomingMessage(data);
         }
       };
     } catch (e) {
@@ -64,7 +64,7 @@ class ConnectionManager {
       if (event.key === 'loopa_sync_msg' && event.newValue) {
         try {
           const msg: SyncMessage = JSON.parse(event.newValue);
-          this.messageListeners.forEach(listener => listener(msg));
+          this.handleIncomingMessage(msg);
         } catch (err) {
           console.error('Error parsing sync message from storage', err);
         }
@@ -81,6 +81,18 @@ class ConnectionManager {
     } catch (e) {
       // ignore
     }
+  }
+
+  private handleIncomingMessage(msg: SyncMessage) {
+    if (msg.payload?.action === 'handshake-success' || msg.payload?.action === 'device-paired') {
+      this.status = 'connected';
+      this.listeners.forEach(l => l('connected'));
+      // Mark first device as paired
+      if (this.connectedDevices[0]) {
+        this.connectedDevices[0].isPaired = true;
+      }
+    }
+    this.messageListeners.forEach(listener => listener(msg));
   }
 
   public getStatus(): ConnectionStatus {
