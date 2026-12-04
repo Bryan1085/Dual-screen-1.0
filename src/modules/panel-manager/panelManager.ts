@@ -5,25 +5,27 @@
 
 import { LoopaPanel, LoopaPanelId, PanelScreenLocation } from '../../types/loopa';
 
+export type WorkspaceLayoutPreset = 'nodes-viewport' | 'modeler-props' | 'uv-model' | 'materials-preview' | 'sculpt-refs';
+
 class PanelManager {
   private panels: LoopaPanel[] = [
     {
-      id: 'viewport-3d',
-      title: 'Visor 3D (Viewport)',
-      category: 'Modeler',
+      id: 'node-editor',
+      title: 'Editor de Nodos (Host A16)',
+      category: 'Nodes',
       location: 'host',
-      appModule: 'LOOPA Modeler',
-      icon: 'Box',
+      appModule: 'LOOPA Nodes',
+      icon: 'Network',
       order: 1,
       isExpanded: true
     },
     {
-      id: 'node-editor',
-      title: 'Editor de Nodos',
-      category: 'Nodes',
+      id: 'viewport-3d',
+      title: 'Visor 3D en Tiempo Real (Display Air)',
+      category: 'Modeler',
       location: 'display',
-      appModule: 'LOOPA Nodes',
-      icon: 'Network',
+      appModule: 'LOOPA Modeler',
+      icon: 'Box',
       order: 2,
       isExpanded: true
     },
@@ -113,6 +115,26 @@ class PanelManager {
       panel.isExpanded = !panel.isExpanded;
       this.notifyListeners();
     }
+  }
+
+  public applyLayoutPreset(preset: WorkspaceLayoutPreset) {
+    if (preset === 'nodes-viewport') {
+      this.panels.forEach(p => {
+        if (p.id === 'node-editor' || p.id === 'properties') p.location = 'host';
+        else if (p.id === 'viewport-3d' || p.id === 'materials') p.location = 'display';
+      });
+    } else if (preset === 'modeler-props') {
+      this.panels.forEach(p => {
+        if (p.id === 'viewport-3d' || p.id === 'hierarchy') p.location = 'host';
+        else if (p.id === 'properties' || p.id === 'materials') p.location = 'display';
+      });
+    } else if (preset === 'uv-model') {
+      this.panels.forEach(p => {
+        if (p.id === 'viewport-3d') p.location = 'host';
+        else if (p.id === 'uv-editor' || p.id === 'hierarchy') p.location = 'display';
+      });
+    }
+    this.notifyListeners();
   }
 
   public subscribe(listener: (panels: LoopaPanel[]) => void) {

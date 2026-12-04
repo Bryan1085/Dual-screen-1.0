@@ -92,6 +92,7 @@ export default function App() {
         isOpen={isPairingOpen}
         onClose={() => setIsPairingOpen(false)}
         sessionConfig={sessionConfig}
+        onLaunchLoopaApp={(mode) => setCurrentMode(mode)}
       />
 
       <SettingsModal
