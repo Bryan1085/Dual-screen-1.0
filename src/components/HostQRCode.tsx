@@ -11,22 +11,24 @@ interface HostQRCodeProps {
 }
 
 export const HostQRCode: React.FC<HostQRCodeProps> = ({ pairingCode }) => {
-  const [qrSvg, setQrSvg] = useState<string>('');
+  const [qrImageUrl, setQrImageUrl] = useState<string>('');
 
   useEffect(() => {
     const url = `${window.location.origin}${window.location.pathname}?pair=${pairingCode}`;
-    QRCode.toString(url, { type: 'svg', margin: 1, color: { dark: '#10b981', light: '#09090b' } }, (err, svgString) => {
-      if (!err && svgString) {
-        setQrSvg(svgString);
+    QRCode.toDataURL(url, { width: 250, margin: 2, color: { dark: '#10b981', light: '#ffffff' } }, (err, dataUrl) => {
+      if (!err && dataUrl) {
+        setQrImageUrl(dataUrl);
+      } else {
+        console.error('QR generation error', err);
       }
     });
   }, [pairingCode]);
 
   return (
     <div className="flex flex-col items-center justify-center bg-zinc-950 p-6 rounded-2xl border border-zinc-800 space-y-4">
-      <div className="w-48 h-48 bg-zinc-900 p-3 rounded-2xl flex items-center justify-center shadow-xl border border-zinc-800 overflow-hidden">
-        {qrSvg ? (
-          <div dangerouslySetInnerHTML={{ __html: qrSvg }} className="w-full h-full flex items-center justify-center" />
+      <div className="w-48 h-48 bg-white p-2 rounded-2xl flex items-center justify-center shadow-xl border border-zinc-800 overflow-hidden">
+        {qrImageUrl ? (
+          <img src={qrImageUrl} alt="LOOPA 2.3 QR Code" className="w-full h-full object-contain rounded-xl" />
         ) : (
           <div className="w-full h-full bg-zinc-800 animate-pulse rounded-xl flex items-center justify-center text-xs text-zinc-400">
             Generando QR LOOPA 2.3...
